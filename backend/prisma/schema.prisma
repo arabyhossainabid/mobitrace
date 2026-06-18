@@ -1,0 +1,119 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model User {
+  id              String           @id @default(uuid())
+  email           String           @unique
+  phone           String           @unique
+  passwordHash    String
+  fullName        String
+  nidHash         String?          @unique
+  role            String           @default("user") // "user", "shop_owner", "police", "admin"
+  isActive        Boolean          @default(true)
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  
+  // Relations
+  shops           VerifiedShop[]
+  ownedDevices    Device[]         @relation("DeviceOwner")
+  sentTransfers   Transfer[]       @relation("TransferSender")
+  receivedTransfers Transfer[]     @relation("TransferReceiver")
+  theftReports    TheftReport[]
+
+  @@map("users")
+}
+
+model VerifiedShop {
+  id              String   @id @default(uuid())
+  userId          String
+  shopName        String
+  licenseNumber   String   @unique
+  tradeLicenseUrl String?
+  address         String
+  city            String
+  isTrusted       Boolean  @default(false)
+  createdAt       DateTime @default(now())
+
+  // Relations
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("verified_shops")
+}
+
+model Device {
+  id                 String        @id @default(uuid())
+  imeiOne            String        @unique
+  imeiTwo            String?       @unique
+  serialNumber       String?       @unique
+  brand              String
+  model              String
+  color              String?
+  originalInvoiceUrl String?
+  currentOwnerId     String?
+  status             String        @default("clean") // "clean", "lost", "stolen", "disputed"
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+
+  // Relations
+  currentOwner       User?         @relation("DeviceOwner", fields: [currentOwnerId], references: [id], onDelete: SetNull)
+  transfers          Transfer[]
+  theftReports       TheftReport[]
+
+  @@map("devices")
+}
+
+model Transfer {
+  id             String    @id @default(uuid())
+  deviceId       String
+  senderId       String
+  receiverId     String
+  status         String    @default("pending") // "pending", "completed", "declined"
+  handshakeToken String    @unique
+  createdAt      DateTime  @default(now())
+  completedAt    DateTime?
+
+  // Relations
+  device         Device    @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  sender         User      @relation("TransferSender", fields: [senderId], references: [id])
+  receiver       User      @relation("TransferReceiver", fields: [receiverId], references: [id])
+
+  @@map("transfers")
+}
+
+model TheftReport {
+  id               String   @id @default(uuid())
+  deviceId         String
+  reporterId       String
+  incidentTime     DateTime
+  incidentLocation String
+  latitude         Float?
+  longitude        Float?
+  policeGdNumber   String?
+  gdCopyUrl        String?
+  rewardOffered    Decimal  @default(0.00) @db.Decimal(10, 2)
+  createdAt        DateTime @default(now())
+
+  // Relations
+  device           Device   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  reporter         User     @relation(fields: [reporterId], references: [id], onDelete: Cascade)
+
+  @@map("theft_reports")
+}
+
+model SearchLog {
+  id              String   @id @default(uuid())
+  searchedImei    String
+  searcherIp      String
+  approxCity      String?
+  approxLatitude  Float?
+  approxLongitude Float?
+  createdAt       DateTime @default(now())
+
+  @@map("search_logs")
+}
