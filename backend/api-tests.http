@@ -1,0 +1,207 @@
+### MobiTrace REST API Integration Tests
+@baseUrl = http://localhost:5000/api/v1
+@adminToken = {{adminLogin.response.body.token}}
+@userAToken = {{userALogin.response.body.token}}
+@userBToken = {{userBLogin.response.body.token}}
+
+### 1. Server Health Check
+GET http://localhost:5000/health
+
+### ----------------------------------------------------
+### AUTHENTICATION & KYC TESTS
+### ----------------------------------------------------
+
+### 2. Register Admin Account
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+
+{
+  "email": "admin@mobitrace.io",
+  "phone": "01700000001",
+  "password": "adminpassword123",
+  "fullName": "MobiTrace Administrator",
+  "role": "admin"
+}
+
+### 3. Login Admin
+# @name adminLogin
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "identifier": "admin@mobitrace.io",
+  "password": "adminpassword123"
+}
+
+### 4. Register User A (Seller)
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+
+{
+  "email": "userA@gmail.com",
+  "phone": "01711111111",
+  "password": "password123",
+  "fullName": "Karim Rahman",
+  "role": "user"
+}
+
+### 5. Login User A
+# @name userALogin
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "identifier": "userA@gmail.com",
+  "password": "password123"
+}
+
+### 6. Register User B (Buyer)
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+
+{
+  "email": "userB@gmail.com",
+  "phone": "01722222222",
+  "password": "password123",
+  "fullName": "Abul Kashem",
+  "role": "user"
+}
+
+### 7. Login User B
+# @name userBLogin
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "identifier": "userB@gmail.com",
+  "password": "password123"
+}
+
+### 8. Register a Shop Owner (Requires approval)
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+
+{
+  "email": "telecomshop@gmail.com",
+  "phone": "01733333333",
+  "password": "password123",
+  "fullName": "Shopkeeper Rahim",
+  "role": "shop_owner",
+  "shopName": "Rahim Telecom & Gadgets",
+  "licenseNumber": "TR-LICENSE-2026-X99",
+  "address": "Level 4, Bashundhara City Shopping Mall",
+  "city": "Dhaka"
+}
+
+### 9. Get list of shops (Public)
+GET {{baseUrl}}/auth/shops
+
+### 10. Verify Shop (Requires Admin Role)
+# Replace the ID in the URL with the _id of VerifiedShop returned in step 9 or step 8
+POST {{baseUrl}}/auth/shops/REPLACE_WITH_SHOP_ID/verify
+Authorization: Bearer {{adminToken}}
+
+### ----------------------------------------------------
+### DEVICE REGISTRATION & STATUS TESTS
+### ----------------------------------------------------
+
+### 11. Register Device (User A registers his Phone)
+# @name registeredDevice
+POST {{baseUrl}}/devices/register
+Content-Type: application/json
+Authorization: Bearer {{userAToken}}
+
+{
+  "imeiOne": "860492048602951",
+  "imeiTwo": "860492048602952",
+  "serialNumber": "SN-IPHONE15-88992",
+  "brand": "Apple",
+  "model": "iPhone 15 Pro",
+  "color": "Titanium Grey",
+  "originalInvoiceUrl": "https://invoiceprovider.com/inv-88204"
+}
+
+### 12. Check Device status (Public Search - Clean Device)
+GET {{baseUrl}}/devices/search/860492048602951
+
+### 13. Search non-existent Device (Public Search)
+GET {{baseUrl}}/devices/search/860000000000001
+
+### 14. Get User A's registered Devices
+GET {{baseUrl}}/devices/my
+Authorization: Bearer {{userAToken}}
+
+### ----------------------------------------------------
+### DEVICE THEFT & REPORTING TESTS
+### ----------------------------------------------------
+
+### 15. Report Device as Stolen
+# Replace deviceId with the ID returned in Step 11
+POST {{baseUrl}}/reports/stolen
+Content-Type: application/json
+Authorization: Bearer {{userAToken}}
+
+{
+  "deviceId": "REPLACE_WITH_DEVICE_ID",
+  "incidentTime": "2026-06-18T12:00:00.000Z",
+  "incidentLocation": "Bashundhara City Complex, Dhaka",
+  "latitude": 23.7511,
+  "longitude": 90.3905,
+  "policeGdNumber": "GD-992-BASHUNDHARA",
+  "gdCopyUrl": "https://policeportal.gov.bd/gd-copies/992.pdf",
+  "rewardOffered": 150,
+  "status": "stolen"
+}
+
+### 16. Check Device status (Public Search - Stolen Device)
+GET {{baseUrl}}/devices/search/860492048602951
+
+### 17. Get Stolen Device Heatmap/List
+GET {{baseUrl}}/reports/stolen/all
+
+### 18. Export Case Report for Police
+# Replace ID with the report ID returned in Step 15
+GET {{baseUrl}}/reports/REPLACE_WITH_REPORT_ID/export
+Authorization: Bearer {{userAToken}}
+
+### 19. Retrieve Search Logs for the Device
+# Replace ID with the device ID returned in Step 11
+GET {{baseUrl}}/devices/REPLACE_WITH_DEVICE_ID/search-logs
+Authorization: Bearer {{userAToken}}
+
+### ----------------------------------------------------
+### OWNERSHIP TRANSFER HANDSHAKE TESTS
+### ----------------------------------------------------
+
+### 20. Initiate Transfer (Seller initiates transfer to Buyer User B)
+# Note: Device status must be set back to "clean" or use a clean device.
+# Replace deviceId with the ID returned in Step 11
+# receiverEmailOrPhone can be User B's phone or email
+# @name initiatedTransfer
+POST {{baseUrl}}/devices/transfer/initiate
+Content-Type: application/json
+Authorization: Bearer {{userAToken}}
+
+{
+  "deviceId": "REPLACE_WITH_DEVICE_ID",
+  "receiverEmailOrPhone": "userB@gmail.com"
+}
+
+### 21. Complete Transfer (Buyer accepts ownership using handshake token)
+# Replace handshakeToken with the token returned in Step 20
+POST {{baseUrl}}/devices/transfer/complete
+Content-Type: application/json
+Authorization: Bearer {{userBToken}}
+
+{
+  "handshakeToken": "REPLACE_WITH_HANDSHAKE_TOKEN"
+}
+
+### 22. Get User B's new Registered Devices (Confirm transfer worked)
+GET {{baseUrl}}/devices/my
+Authorization: Bearer {{userBToken}}
+
+### 23. Retrieve AI Fraud Detection Logs (Admin Exclusive)
+GET {{baseUrl}}/reports/admin/fraud
+Authorization: Bearer {{adminToken}}
+
